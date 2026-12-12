@@ -1,5 +1,15 @@
 # Infrastructure
 
+> **FROZEN — do not run `tofu plan` / `tofu apply` here, and do not run the
+> `make infra-*` targets (they no longer exist).** Hosting for eg-levern.de
+> and dev.eg-levern.de moved to the owner's infrastructure repo
+> (`box/infrastructure`, `eg_levern_de.tf`, module `modules/static-site`),
+> owned by Cloud Admin. Deploys are done by GitHub Actions via OIDC
+> (`.github/workflows/deploy.yml`). The distributions described below
+> (`E1RRMW11A78TZM`, `E1SL20ASNAYEAH`) stay live only until the domain switch
+> and are then deleted by Cloud Admin. This directory is kept for reference
+> and will be deleted from the repo once Cloud Admin confirms the cleanup.
+
 OpenTofu configuration for the two eg-levern.de hosting environments.
 
 Both are the same shape: a public-read S3 bucket with *website* hosting

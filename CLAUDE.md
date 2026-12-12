@@ -36,17 +36,11 @@ EG-Levern is a Hugo-based static website for a German energy cooperative (Energi
 │   ├── cert/            # Certificate files
 │   └── desktopdefault.aspx/ # Legacy ASP.NET files
 ├── archetypes/          # Content templates for new pages
-├── infra/               # OpenTofu: S3 + CloudFront for prod and dev
-│   ├── README.md        # How to plan/apply, and the manual DNS steps
-│   ├── providers.tf     # Version pins, S3 state backend, AWS providers
-│   ├── prod.tf          # Production (imported, do not replace)
-│   ├── dev.tf           # dev.eg-levern.de review environment
-│   ├── variables.tf     # Inputs
-│   ├── outputs.tf       # Bucket/distribution ids, expected DNS values
-│   ├── dev-robots.txt   # Dev-only robots.txt (Disallow: /)
-│   ├── scripts/         # with-bw-admin.sh: run tofu as Heinrich's admin identity
-│   └── iam/             # Separate root module + state: the automation IAM user
-└── Makefile            # Build and deployment automation
+├── .github/
+│   ├── workflows/deploy.yml  # OIDC deploy: master -> prod, PR -> dev
+│   └── dev-robots.txt        # Dev-only robots.txt (Disallow: /)
+├── infra/               # FROZEN legacy OpenTofu, to be deleted
+└── Makefile            # Local dev only: serve, build
 ```
 
 ## Key Commands
@@ -56,25 +50,14 @@ EG-Levern is a Hugo-based static website for a German energy cooperative (Energi
 make serve              # Start Hugo dev server on http://localhost:1314
 ```
 
-### Build & Deploy
+### Build
 ```bash
 make build             # Build static site to ./public/
-make deploy            # Build and deploy to PRODUCTION S3 + invalidate CDN
-make diff              # Compare local build with live S3 content
 ```
 
-### Dev / review environment
-```bash
-make build-dev         # Build with the dev baseURL
-make deploy-dev        # Deploy to dev.eg-levern.de + invalidate its CDN
-make diff-dev          # Compare local build with the dev bucket
-```
-
-### Infrastructure (OpenTofu)
-```bash
-make infra-plan        # tofu plan in ./infra
-make infra-apply       # tofu apply in ./infra
-```
+### Deploy
+No local deploy. Open a PR to preview on dev.eg-levern.de; merge to `master`
+to publish to production (after human approval).
 
 ### Hugo Commands
 ```bash
@@ -96,55 +79,43 @@ hugo                                        # Build static site
 
 ## Deployment Details
 
-Two environments, both S3 website hosting behind CloudFront. The hosting is
-defined as code in `infra/` (OpenTofu) — see `infra/README.md`.
+Hosting is a Hugo build served from S3 + CloudFront. It is owned by Cloud
+Admin in the owner's `box/infrastructure` repo (`eg_levern_de.tf`, module
+`modules/static-site`), not by this repo. **Deploys happen only through
+GitHub Actions (OIDC)** — `.github/workflows/deploy.yml`. There are no AWS
+keys in the repo, in GitHub secrets, or on developer machines, and no
+`make deploy`.
 
-### Production — the live site, real customers
-- **Target**: AWS S3 bucket `s3://eg-levern.de`
-- **CDN**: CloudFront distribution `E1RRMW11A78TZM`
-- **URL**: https://eg-levern.de (+ `www.`)
-- **Deploy**: `make deploy`. This goes straight to production — get explicit
-  human approval for the specific change first.
+| | Production | Dev / review |
+|---|---|---|
+| Trigger | push/merge to `master` | any pull request |
+| URL | https://eg-levern.de (+ `www.`) | https://dev.eg-levern.de (noindex) |
+| Bucket | `s3://eg-levern.de` | `s3://dev.eg-levern.de` |
+| Distribution | `E10ZTYJ5ECJ0E4` | `E3IVPSRC5CMIRP` |
+| IAM role (OIDC) | `eg-levern-de-deploy` | `dev-eg-levern-de-deploy` |
+| Sync | additive (never deletes) | `--delete` (mirrors the PR) |
 
-### Dev — review environment
-- **Target**: AWS S3 bucket `s3://dev.eg-levern.de`
-- **CDN**: CloudFront distribution `E1SL20ASNAYEAH`
-- **URL**: https://dev.eg-levern.de (CloudFront domain
-  `d2thkgludxk7z8.cloudfront.net` still works as a fallback)
-- **Deploy**: `make deploy-dev`. Safe to use freely; never touches prod.
-- Kept out of search engines by an `X-Robots-Tag: noindex, nofollow` response
-  headers policy plus a dev-only `robots.txt`. Production has no `robots.txt`.
-
-### Shared
-- **AWS Credentials**: deploys and `infra/` use `AWS_SHARED_CREDENTIALS_FILE`
-  (`~/box/secrets/aws-credentials-hhcom`, outside the repo). Certificate and
-  DNS work uses a separate, narrowly-scoped identity
-  (`~/box/secrets/aws-credentials-eg-levern`); `infra/iam/` needs Heinrich's
-  own admin identity. See `infra/README.md`, "Permissions and who can do what".
-- **CDN Invalidation**: automated by `make deploy` / `make deploy-dev`
-- **DNS**: manual, not in IaC. The deploy IAM user has no Route 53 access;
-  the scoped automation user can read/write the `eg-levern.de` zone
-  (`Z04680512670ECR8ZN9DQ`).
-- Builds use `--cleanDestinationDir`: deploys are `s3 cp --recursive`, which
-  never deletes, so stale files in `./public/` would otherwise live forever.
+- **Production is the live site, real customers.** Merging to `master`
+  deploys it, so get explicit human approval for the specific change first.
+  Never push directly to `master`; use a feature branch and PR.
+- **Dev is one shared preview**: the last PR that pushed wins. Fork PRs get no
+  OIDC token and cannot deploy.
+- Dev is kept out of search engines by an `X-Robots-Tag` header plus
+  `.github/dev-robots.txt`, copied to `robots.txt` at build time.
+  Production has no `robots.txt`.
+- Production never deletes from the bucket on purpose: old PDFs and images
+  must keep working for old links. Removing a file from the repo does not
+  remove it from prod.
+- DNS, buckets, CloudFront and IAM: request changes from Cloud Admin through
+  a task; do not self-serve.
+- `infra/` (old OpenTofu) is **frozen**: do not run `tofu plan/apply` there.
+  It will be deleted once Cloud Admin confirms the old distributions are gone.
 
 ## Infrastructure as Code
-- Two OpenTofu root modules with **separate state**:
-  - `infra/` — buckets and distributions for both environments. Planned and
-    applied routinely with the deploy credentials.
-  - `infra/iam/` — the `eg-levern-dev-infra-automation` user and its policy.
-    Needs Heinrich's own admin identity, so it is kept out of `infra/`: a
-    single state file is refreshed in full on every plan, and having IAM in
-    it made `tofu plan` fail for the deploy user entirely.
-- Production resources are **imported**, matching what was built by hand in
-  the console in 2021; `tofu plan` is expected to report no changes for them.
-  A plan that proposes replacing `aws_cloudfront_distribution.prod` is a bug,
-  not something to approve — it would take the cooperative's site offline.
-- Both ACM certificates are referenced by ARN, never managed, so no plan can
-  replace a certificate the live sites depend on.
-- State lives in `s3://eg-levern-tofu-state` (private, versioned), never in
-  this repo — the GitHub repository is public
-- `tofu` comes from the Nix dev shell (`nix develop`)
+Infrastructure now lives in the owner's `box/infrastructure` repo and is
+owned by Cloud Admin. The OpenTofu in `infra/` and `infra/iam/` is frozen
+legacy: do not run `tofu` there and do not touch the production distribution
+or certificates. See `infra/README.md` for history.
 
 ## Development Environment
 - Uses Nix flake for reproducible development environment

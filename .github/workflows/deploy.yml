@@ -1,0 +1,68 @@
+name: deploy
+
+# push to master    -> production (eg-levern.de)
+# pull request      -> dev review site (dev.eg-levern.de, noindex); one shared
+#                      preview, the last PR that pushed wins
+#
+# Auth is GitHub Actions OIDC only: no AWS keys anywhere. The role ARNs,
+# bucket names and distribution ids below are identifiers, not secrets.
+# Fork PRs get no OIDC token and therefore cannot deploy.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.event_name == 'pull_request' && 'dev' || 'prod' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      IS_DEV: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Hugo
+        uses: peaceiris/actions-hugo@v3
+        with:
+          # Keep in sync with the Hugo that `nix develop` provides
+          # (flake.lock -> nixpkgs).
+          hugo-version: '0.136.5'
+          extended: true
+
+      - name: Build
+        run: |
+          if [ "$IS_DEV" = true ]; then
+            hugo --baseURL https://dev.eg-levern.de/ --cleanDestinationDir
+            # Dev must stay out of search engines. Production has no robots.txt.
+            cp .github/dev-robots.txt public/robots.txt
+          else
+            hugo --cleanDestinationDir
+          fi
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.IS_DEV == 'true' && 'arn:aws:iam::710931427457:role/dev-eg-levern-de-deploy' || 'arn:aws:iam::710931427457:role/eg-levern-de-deploy' }}
+          aws-region: eu-central-1
+
+      - name: Sync and invalidate
+        run: |
+          if [ "$IS_DEV" = true ]; then
+            # Dev mirrors the PR exactly.
+            aws s3 sync public/ s3://dev.eg-levern.de --delete --exclude '.DS_Store'
+            aws cloudfront create-invalidation --distribution-id E3IVPSRC5CMIRP --paths '/*'
+          else
+            # Additive on purpose: old PDFs/images must keep working, so
+            # nothing is ever deleted from the production bucket.
+            aws s3 sync public/ s3://eg-levern.de --exclude '.DS_Store'
+            aws cloudfront create-invalidation --distribution-id E10ZTYJ5ECJ0E4 --paths '/*'
+          fi
