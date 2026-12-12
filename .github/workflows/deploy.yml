@@ -28,7 +28,7 @@ jobs:
     env:
       IS_DEV: ${{ github.event_name == 'pull_request' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Set up Hugo
         uses: peaceiris/actions-hugo@v3
@@ -49,7 +49,7 @@ jobs:
           fi
 
       - name: Configure AWS credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ env.IS_DEV == 'true' && 'arn:aws:iam::710931427457:role/dev-eg-levern-de-deploy' || 'arn:aws:iam::710931427457:role/eg-levern-de-deploy' }}
           aws-region: eu-central-1
