@@ -29,8 +29,7 @@ This directory contains vendor-neutral documentation to enable AI agents (and hu
 |------|---------|
 | Start dev server | `make serve` |
 | Build static site | `make build` |
-| Deploy to production | `make deploy` |
-| Compare with live | `make diff` |
+| Deploy to production | Merge PR to `master` (after approval) |
 
 ## Technology Stack
 

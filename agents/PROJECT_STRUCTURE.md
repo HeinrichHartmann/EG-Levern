@@ -143,8 +143,8 @@ archetypes/
 Automation scripts for development and deployment:
 - `make serve` - Start local development server
 - `make build` - Build static site to `./public/`
-- `make deploy` - Build and deploy to AWS S3
-- `make diff` - Compare local build with live S3 content
+
+Deployment is done by GitHub Actions (`.github/workflows/deploy.yml`): PR -> dev.eg-levern.de, merge to `master` -> eg-levern.de.
 
 ### Public Directory (`/public/`)
 Generated static HTML/CSS/JS output from Hugo build. This is created fresh with each `make build`.
@@ -188,12 +188,12 @@ Current contents (staging files):
 
 ### AWS Configuration
 - **S3 Bucket**: `s3://eg-levern.de`
-- **CloudFront Distribution ID**: `E1RRMW11A78TZM`
-- **Credentials**: Via `AWS_SHARED_CREDENTIALS_FILE` environment variable
+- **CloudFront Distribution ID**: `E10ZTYJ5ECJ0E4`
+- **Credentials**: none locally; GitHub Actions uses OIDC
 
 ### Build Output
 - Hugo generates files to `/public/` directory
-- `make deploy` syncs `/public/` contents to S3
+- The GitHub Actions deploy syncs `/public/` contents to S3 (additive on prod)
 - CloudFront cache automatically invalidated after deployment
 
 ## File Organization Patterns
@@ -221,7 +221,7 @@ Static Assets Included (static/**)
     ↓
 HTML Output (public/**)
     ↓
-S3 Upload via make deploy
+S3 Upload via GitHub Actions
 ```
 
 ## Common Locations Reference
@@ -235,4 +235,4 @@ S3 Upload via make deploy
 | Modify templates | Edit files in `/layouts/_default/` |
 | Add CSS | Place in `/static/styles/` |
 | View generated site | Check `/public/` after `make build` |
-| Deploy changes | Run `make deploy` |
+| Deploy changes | Open a PR (dev preview), merge to `master` (prod) |
