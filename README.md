@@ -27,4 +27,4 @@ OIDC. There are no AWS credentials in this repository or on your machine.
   old links (PDFs, images) keep working.
 
 Hosting (buckets, CloudFront, DNS, IAM roles) is owned by Cloud Admin in the
-`box/infrastructure` repo. `infra/` in this repo is frozen and will be removed.
+`box/infrastructure` repo.

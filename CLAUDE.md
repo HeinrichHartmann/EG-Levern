@@ -39,7 +39,6 @@ EG-Levern is a Hugo-based static website for a German energy cooperative (Energi
 ├── .github/
 │   ├── workflows/deploy.yml  # OIDC deploy: master -> prod, PR -> dev
 │   └── dev-robots.txt        # Dev-only robots.txt (Disallow: /)
-├── infra/               # FROZEN legacy OpenTofu, to be deleted
 └── Makefile            # Local dev only: serve, build
 ```
 
@@ -108,14 +107,13 @@ keys in the repo, in GitHub secrets, or on developer machines, and no
   remove it from prod.
 - DNS, buckets, CloudFront and IAM: request changes from Cloud Admin through
   a task; do not self-serve.
-- `infra/` (old OpenTofu) is **frozen**: do not run `tofu plan/apply` there.
-  It will be deleted once Cloud Admin confirms the old distributions are gone.
+- The old OpenTofu in `infra/` was deleted from the repo (still in git
+  history before PR #7).
 
-## Infrastructure as Code
-Infrastructure now lives in the owner's `box/infrastructure` repo and is
-owned by Cloud Admin. The OpenTofu in `infra/` and `infra/iam/` is frozen
-legacy: do not run `tofu` there and do not touch the production distribution
-or certificates. See `infra/README.md` for history.
+## Infrastructure
+Owned by Cloud Admin in the owner's `box/infrastructure` repo. Nothing
+infrastructure-related lives in this repo any more; request changes through a
+Crew task for Cloud Admin.
 
 ## Development Environment
 - Uses Nix flake for reproducible development environment

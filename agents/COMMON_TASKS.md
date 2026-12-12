@@ -324,10 +324,8 @@ This is a recurring task performed each year (typically in November) to update t
    - Meter reading: Dec 18, 2025 - Jan 5, 2026"
    ```
 
-9. **Deploy when ready**:
-   ```bash
-   make deploy
-   ```
+9. **Deploy when ready**: open a PR (preview on dev.eg-levern.de), merge to
+   `master` after approval.
 
 ### Key Dates and Schedule
 
@@ -417,88 +415,29 @@ YYYY-Preisblatt-Strom-[TYPE].pdf
 
 ## Deployment Tasks
 
-### Prerequisites for Deployment
+Deployment is done only by GitHub Actions (OIDC); there is no `make deploy`
+and no AWS credentials on any machine.
 
-1. **AWS credentials configured**:
-   ```bash
-   # Set environment variable (should be in shell config)
-   export AWS_SHARED_CREDENTIALS_FILE=~/box/secrets/aws-credentials-hhcom
-   ```
+### Preview a change (dev)
 
-2. **Verify AWS access**:
-   ```bash
-   aws s3 ls s3://eg-levern.de/
-   ```
-
-3. **Nix environment loaded** (via `direnv allow`)
+1. Push a feature branch and open a pull request.
+2. The `deploy` workflow builds the site and publishes it to
+   https://dev.eg-levern.de/ (noindex). There is one shared preview: the last
+   PR that pushed wins.
+3. Check the PR's Actions run is green, then review the site.
 
 ### Deploy to Production
 
-**WARNING**: This makes changes live to the public website.
+**WARNING**: Merging to `master` makes changes live to the public website.
+Get explicit human approval first, and never push directly to `master`.
 
-1. **Ensure all changes are committed**:
-   ```bash
-   git status
-   # Should show "working tree clean"
-   ```
+1. Merge the PR (or push to `master` with approval).
+2. The `deploy` workflow publishes to https://eg-levern.de/ and invalidates
+   the CloudFront cache.
+3. Verify the run is green and check the live site.
 
-2. **Run deployment**:
-   ```bash
-   make deploy
-   ```
-
-   This command:
-   - Builds the site (`hugo`)
-   - Uploads to S3 (`aws s3 cp ./public ...`)
-   - Invalidates CloudFront cache (clears CDN)
-
-3. **Verify deployment**:
-   ```bash
-   # Wait 1-2 minutes for CloudFront to propagate
-   curl https://eg-levern.de/
-   ```
-
-4. **Check live site** in browser:
-   - Visit https://eg-levern.de
-   - Verify changes appear
-   - Check images and PDFs load
-
-### Compare Local vs. Live (Dry Run)
-
-Before deploying, compare what you have locally with what's currently on S3:
-
-1. **Run diff command**:
-   ```bash
-   make diff
-   ```
-
-2. **This will**:
-   - Download current S3 contents to `./public-diff/`
-   - Compare with local `./public/`
-   - Show differences
-
-3. **Review differences** to ensure you're deploying intended changes
-
-### Rollback (Emergency)
-
-If deployment causes issues:
-
-1. **Identify the problematic commit**:
-   ```bash
-   git log --oneline -10
-   ```
-
-2. **Revert to previous version**:
-   ```bash
-   git revert <commit-hash>
-   git push
-   ```
-
-3. **Rebuild and redeploy**:
-   ```bash
-   make build
-   make deploy
-   ```
+The production sync never deletes: files removed from the repo stay in the
+bucket, so old links keep working.
 
 ## Git and Version Control Tasks
 
@@ -577,21 +516,13 @@ kill -9 <PID>
 make serve
 ```
 
-### AWS Credentials Not Found
+### Deploy Workflow Fails
 
-**Problem**: `make deploy` fails with credentials error
+**Problem**: the `deploy` GitHub Actions run fails at "Configure AWS credentials"
 
-**Solution**:
-```bash
-# Check credentials file exists
-ls ~/box/secrets/aws-credentials-hhcom
-
-# Check environment variable is set
-echo $AWS_SHARED_CREDENTIALS_FILE
-
-# Set if missing
-export AWS_SHARED_CREDENTIALS_FILE=~/box/secrets/aws-credentials-hhcom
-```
+**Solution**: this is an OIDC trust problem, not a local one. Fork PRs never
+get a token. For same-repo runs, ask Cloud Admin (Crew task) to check the
+role trust for this repository. Do not add AWS keys anywhere.
 
 ### CSS/Images Not Loading After Deploy
 
@@ -603,7 +534,7 @@ export AWS_SHARED_CREDENTIALS_FILE=~/box/secrets/aws-credentials-hhcom
 3. Wait up to 5 minutes for CDN to propagate
 4. Verify files were uploaded to S3:
    ```bash
-   aws s3 ls s3://eg-levern.de/images/
+   curl -I https://eg-levern.de/images/<file>
    ```
 
 ### Content Not Appearing After Build
@@ -650,8 +581,7 @@ make serve
 git add content/NewSection.md
 git commit -m "Add NewSection page"
 
-# 5. Deploy
-make deploy
+# 5. Push a branch and open a PR (preview on dev); merge after approval
 ```
 
 ### Image Addition Template
@@ -671,8 +601,7 @@ git add static/images/image-name.jpg
 git add content/file.md
 git commit -m "Add image: image-name"
 
-# 5. Deploy
-make deploy
+# 5. Push a branch and open a PR (preview on dev); merge after approval
 ```
 
 ## Key Commands Quick Reference
@@ -681,8 +610,7 @@ make deploy
 |------|---------|
 | Start dev server | `make serve` |
 | Build site | `make build` |
-| Deploy | `make deploy` |
-| Compare with live | `make diff` |
+| Deploy | open a PR (dev preview), merge to `master` (prod) |
 | View logs | `git log --oneline` |
 | Check status | `git status` |
 | Stage files | `git add <file>` |
